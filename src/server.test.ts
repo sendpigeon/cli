@@ -1,55 +1,6 @@
-import { Hono } from "hono";
-import { afterEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it } from "vitest";
+import { createApp, parseEmailRequest } from "./server.js";
 import { clearEmails, getEmails } from "./storage.js";
-
-// Extract the parseEmailRequest logic for testing
-function parseEmailRequest(
-	body: unknown,
-): { data: EmailRequest } | { error: string } {
-	if (typeof body !== "object" || body === null) {
-		return { error: "Invalid request body" };
-	}
-
-	const req = body as Record<string, unknown>;
-
-	const checks: [boolean, string][] = [
-		[typeof req.from === "string", "from"],
-		[typeof req.to === "string" || Array.isArray(req.to), "to"],
-		[typeof req.subject === "string", "subject"],
-		[
-			typeof req.html === "string" || typeof req.text === "string",
-			"html or text",
-		],
-	];
-
-	const missing = checks.filter(([valid]) => !valid).map(([, field]) => field);
-
-	if (missing.length > 0) {
-		return { error: `Missing required fields: ${missing.join(", ")}` };
-	}
-
-	return {
-		data: {
-			from: req.from as string,
-			to: req.to as string | string[],
-			subject: req.subject as string,
-			html: typeof req.html === "string" ? req.html : undefined,
-			text: typeof req.text === "string" ? req.text : undefined,
-			headers: req.headers as Record<string, string> | undefined,
-			attachments: req.attachments as EmailRequest["attachments"],
-		},
-	};
-}
-
-type EmailRequest = {
-	from: string;
-	to: string | string[];
-	subject: string;
-	html?: string;
-	text?: string;
-	headers?: Record<string, string>;
-	attachments?: Array<{ filename: string; content: string }>;
-};
 
 describe("parseEmailRequest", () => {
 	it("parses valid email with html", () => {
@@ -196,5 +147,60 @@ describe("parseEmailRequest", () => {
 		if ("data" in result) {
 			expect(result.data.attachments).toHaveLength(1);
 		}
+	});
+});
+
+describe("createApp", () => {
+	const email = JSON.stringify({
+		from: "a@example.com",
+		to: "b@example.com",
+		subject: "Hello",
+		html: "<p>Hi</p>",
+	});
+
+	function postEmail(contentType: string) {
+		return createApp({ loopbackOnly: true }).request(
+			"http://localhost:4100/v1/emails",
+			{ method: "POST", headers: { "Content-Type": contentType }, body: email },
+		);
+	}
+
+	beforeEach(() => clearEmails());
+
+	it.each(["application/json", "application/json; charset=utf-8"])(
+		"accepts %s",
+		async (contentType) => {
+			expect((await postEmail(contentType)).status).toBe(200);
+			expect(getEmails()).toHaveLength(1);
+		},
+	);
+
+	it.each(["text/plain", "text/plain; application/json"])(
+		"rejects %s",
+		async (contentType) => {
+			expect((await postEmail(contentType)).status).toBe(415);
+			expect(getEmails()).toHaveLength(0);
+		},
+	);
+
+	it.each(["localhost", "127.0.0.1", "[::1]"])(
+		"allows loopback host %s",
+		async (host) => {
+			const app = createApp({ loopbackOnly: true });
+			const res = await app.request(`http://${host}:4100/api/emails`);
+			expect(res.status).toBe(200);
+		},
+	);
+
+	it("rejects other hosts when loopback only", async () => {
+		const app = createApp({ loopbackOnly: true });
+		const res = await app.request("http://rebind.example:4100/api/emails");
+		expect(res.status).toBe(403);
+	});
+
+	it("allows other hosts when exposed", async () => {
+		const app = createApp({ loopbackOnly: false });
+		const res = await app.request("http://mailcatcher:4100/api/emails");
+		expect(res.status).toBe(200);
 	});
 });

@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.2.3
+
+Security fixes for `sendpigeon dev`:
+
+- Sandbox the HTML preview so email content can't run scripts or read other caught emails (reported by [kta1kri](https://github.com/kta1kri))
+- Listen on loopback only by default. Docker/LAN use now needs `--host 0.0.0.0`
+- Require `Content-Type: application/json` on `POST /v1/emails`
+- Reject non-localhost `Host` headers unless `--host` is set
+
 ## 1.2.0
 
 - Add `--track-opens` and `--track-clicks` flags to send command

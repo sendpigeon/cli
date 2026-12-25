@@ -28,8 +28,11 @@ This starts:
 
 Options:
 - `-p, --port <port>` - HTTP port (default: 4100)
+- `--host <host>` - Address to listen on (default: loopback only)
 - `--smtp-port <port>` - SMTP port (default: 4125)
 - `--no-smtp` - Disable SMTP server
+
+The server has no auth. In Docker, or to reach it from other machines, use `--host 0.0.0.0` on trusted networks only.
 
 ### sendpigeon send
 

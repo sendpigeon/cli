@@ -27,6 +27,12 @@ function escapeHtml(str) {
 		.replace(/"/g, "&quot;");
 }
 
+// No allow-scripts/allow-same-origin: email HTML is untrusted.
+function renderPreview(html) {
+	const srcdoc = escapeHtml(`<base target="_blank">${html}`);
+	return `<iframe sandbox="allow-popups allow-popups-to-escape-sandbox" srcdoc="${srcdoc}"></iframe>`;
+}
+
 function renderList() {
 	const list = document.getElementById("list");
 	if (emails.length === 0) {
@@ -57,7 +63,7 @@ function renderDetail() {
 	}
 	const content =
 		view === "html" && email.html
-			? `<iframe srcdoc="${escapeHtml(email.html)}"></iframe>`
+			? renderPreview(email.html)
 			: `<pre>${escapeHtml(email.text || email.html || "(no content)")}</pre>`;
 
 	detail.innerHTML = `
